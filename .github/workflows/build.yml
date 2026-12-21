@@ -51,18 +51,21 @@ jobs:
           git apply --unidiff-zero --directory="source/Wireless-Device-Battery-Monitor-main" overrides-extra.patch
           if ($LASTEXITCODE -ne 0) { throw "Could not apply requested menu and glow fixes" }
 
-      - name: Inspect battery tooltip and refresh implementation
+      - name: Apply battery-only UI and refresh improvements
         shell: pwsh
         run: |
-          $files = Get-ChildItem "source/Wireless-Device-Battery-Monitor-main" -Recurse -File |
-            Where-Object { $_.Extension -in @(".cpp", ".h", ".hpp", ".ui", ".qml", ".qss", ".css") }
-          "=== FILES ==="
-          $files | ForEach-Object { $_.FullName.Substring($env:GITHUB_WORKSPACE.Length + 1) }
-          "=== RELEVANT MATCHES ==="
-          $files | Select-String -Pattern "QToolTip|toolTip|tooltip|battery.?tray|tray.?icon|QSystemTrayIcon|battery.?status|charging|fully.?charged|polling.?interval|refresh.?interval|QTimer|updateInterval" -CaseSensitive:$false |
-            Select-Object -First 500 | ForEach-Object {
-              "{0}:{1}: {2}" -f $_.Path.Substring($env:GITHUB_WORKSPACE.Length + 1), $_.LineNumber, $_.Line.Trim()
-            }
+          $encoded = (Get-Content "overrides-battery-ui.patch.br.b64" -Raw).Trim()
+          $compressed = [Convert]::FromBase64String($encoded)
+          $inputStream = [IO.MemoryStream]::new($compressed)
+          $decompressor = [IO.Compression.BrotliStream]::new($inputStream, [IO.Compression.CompressionMode]::Decompress)
+          $outputStream = [IO.File]::Create("overrides-battery-ui.patch")
+          try { $decompressor.CopyTo($outputStream) } finally {
+            $outputStream.Dispose()
+            $decompressor.Dispose()
+            $inputStream.Dispose()
+          }
+          git apply --unidiff-zero --directory="source/Wireless-Device-Battery-Monitor-main" overrides-battery-ui.patch
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply battery-only UI and refresh changes" }
 
       - name: Audit battery history implementation
         shell: pwsh
