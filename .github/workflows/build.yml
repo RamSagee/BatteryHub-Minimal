@@ -3,7 +3,7 @@ name: BatteryHub Minimal Build
 on:
   workflow_dispatch:
   push:
-    branches: [main, network-edition]
+    branches: [main]
 
 jobs:
   build:
