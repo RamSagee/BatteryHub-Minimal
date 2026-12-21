@@ -1,0 +1,40 @@
+name: Inspect BatteryHub UI
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  inspect:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source and apply battery patches
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "BatteryHub-Minimal-CloudBuild.zip" -DestinationPath "source" -Force
+          $project = "source/Wireless-Device-Battery-Monitor-main"
+          foreach ($name in @("overrides.patch", "overrides-extra.patch")) {
+            $encoded = (Get-Content "$name.br.b64" -Raw).Trim()
+            $compressed = [Convert]::FromBase64String($encoded)
+            $inputStream = [IO.MemoryStream]::new($compressed)
+            $decompressor = [IO.Compression.BrotliStream]::new($inputStream, [IO.Compression.CompressionMode]::Decompress)
+            $outputStream = [IO.File]::Create($name)
+            try { $decompressor.CopyTo($outputStream) } finally {
+              $outputStream.Dispose(); $decompressor.Dispose(); $inputStream.Dispose()
+            }
+            git apply --unidiff-zero --directory=$project $name
+            if ($LASTEXITCODE -ne 0) { throw "Patch failed: $name" }
+          }
+      - name: Print relevant source
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem "source/Wireless-Device-Battery-Monitor-main" -Recurse -File |
+            Where-Object { $_.Extension -in @(".cpp", ".h", ".hpp", ".ui", ".qml", ".qss", ".css") }
+          "=== FILES ==="
+          $files | ForEach-Object { $_.FullName.Substring($env:GITHUB_WORKSPACE.Length + 1) }
+          "=== MATCHES ==="
+          $files | Select-String -Pattern "QToolTip|toolTip|tooltip|tray|QSystemTrayIcon|battery.?status|charging|fully.?charged|polling.?interval|refresh.?interval|QTimer|updateInterval|QWidget|QPainter" -CaseSensitive:$false |
+            Select-Object -First 700 | ForEach-Object {
+              "{0}:{1}: {2}" -f $_.Path.Substring($env:GITHUB_WORKSPACE.Length + 1), $_.LineNumber, $_.Line.Trim()
+            }
