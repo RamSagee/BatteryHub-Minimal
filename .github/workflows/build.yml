@@ -1,4 +1,3 @@
-
 name: BatteryHub Minimal Build
 
 on:
@@ -20,16 +19,35 @@ jobs:
           Expand-Archive -Path "BatteryHub-Minimal-CloudBuild.zip" -DestinationPath "source" -Force
           Get-ChildItem source -Recurse
 
+      - name: Audit battery history implementation
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:GITHUB_WORKSPACE "source-audit.txt"
+          "=== SOURCE FILES ===" | Set-Content $report
+          Get-ChildItem "source" -Recurse -File |
+            ForEach-Object { "{0} ({1} bytes)" -f $_.FullName.Substring($env:GITHUB_WORKSPACE.Length + 1), $_.Length } |
+            Add-Content $report
+          "`n=== HISTORY / PERSISTENCE REFERENCES ===" | Add-Content $report
+          $files = Get-ChildItem "source" -Recurse -File |
+            Where-Object { $_.Extension -in @(".c", ".h", ".cpp", ".hpp", ".cs", ".ui", ".qml", ".json", ".ini", ".md", ".txt", ".xml", ".rc") }
+          $matches = $files | Select-String -Pattern "history|historical|charge.?log|battery.?log|sqlite|database|csv|json|record.*charge|save.*charge|log.*battery" -CaseSensitive:$false
+          $matches | Select-Object -First 500 | ForEach-Object {
+            "{0}:{1}: {2}" -f $_.Path.Substring($env:GITHUB_WORKSPACE.Length + 1), $_.LineNumber, $_.Line.Trim()
+          } | Add-Content $report
+          Get-Content $report -TotalCount 1200
+
       - name: Build
         shell: pwsh
         run: |
           $bat = Get-ChildItem source -Filter "build-msvc.bat" -Recurse | Select-Object -First 1
           if (-not $bat) { throw "build-msvc.bat not found in archive" }
-          cmd /c "`"$($bat.FullName)`" 0.0.0 dev"
+          cmd.exe /c $bat.FullName 0.0.0 dev
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
           name: BatteryHub-Minimal
-          path: source/**/*.exe
+          path: |
+            source/**/*.exe
+            source-audit.txt
