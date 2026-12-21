@@ -51,6 +51,19 @@ jobs:
           git apply --unidiff-zero --directory="source/Wireless-Device-Battery-Monitor-main" overrides-extra.patch
           if ($LASTEXITCODE -ne 0) { throw "Could not apply requested menu and glow fixes" }
 
+      - name: Inspect battery tooltip and refresh implementation
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem "source/Wireless-Device-Battery-Monitor-main" -Recurse -File |
+            Where-Object { $_.Extension -in @(".cpp", ".h", ".hpp", ".ui", ".qml", ".qss", ".css") }
+          "=== FILES ==="
+          $files | ForEach-Object { $_.FullName.Substring($env:GITHUB_WORKSPACE.Length + 1) }
+          "=== RELEVANT MATCHES ==="
+          $files | Select-String -Pattern "QToolTip|toolTip|tooltip|battery.?tray|tray.?icon|QSystemTrayIcon|battery.?status|charging|fully.?charged|polling.?interval|refresh.?interval|QTimer|updateInterval" -CaseSensitive:$false |
+            Select-Object -First 500 | ForEach-Object {
+              "{0}:{1}: {2}" -f $_.Path.Substring($env:GITHUB_WORKSPACE.Length + 1), $_.LineNumber, $_.Line.Trim()
+            }
+
       - name: Audit battery history implementation
         shell: pwsh
         run: |
