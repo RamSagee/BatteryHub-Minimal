@@ -6,20 +6,6 @@ on:
     branches: [main]
 
 jobs:
-  export-source:
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Extract source archive
-        shell: pwsh
-        run: |
-          Expand-Archive -Path "BatteryHub-Minimal-CloudBuild.zip" -DestinationPath "source" -Force
-      - name: Upload source
-        uses: actions/upload-artifact@v4
-        with:
-          name: BatteryHub-Source
-          path: source/**
   build:
     runs-on: windows-latest
 
@@ -32,6 +18,22 @@ jobs:
         run: |
           Expand-Archive -Path "BatteryHub-Minimal-CloudBuild.zip" -DestinationPath "source" -Force
           Get-ChildItem source -Recurse
+
+      - name: Apply BatteryHub custom changes
+        shell: pwsh
+        run: |
+          $encoded = (Get-Content "overrides.patch.br.b64" -Raw).Trim()
+          $compressed = [Convert]::FromBase64String($encoded)
+          $inputStream = [IO.MemoryStream]::new($compressed)
+          $decompressor = [IO.Compression.BrotliStream]::new($inputStream, [IO.Compression.CompressionMode]::Decompress)
+          $outputStream = [IO.File]::Create("overrides.patch")
+          try { $decompressor.CopyTo($outputStream) } finally {
+            $outputStream.Dispose()
+            $decompressor.Dispose()
+            $inputStream.Dispose()
+          }
+          git apply --unidiff-zero --directory="source/Wireless-Device-Battery-Monitor-main" overrides.patch
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply BatteryHub source patch" }
 
       - name: Audit battery history implementation
         shell: pwsh
