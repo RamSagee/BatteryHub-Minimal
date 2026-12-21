@@ -49,5 +49,5 @@ jobs:
         with:
           name: BatteryHub-Minimal
           path: |
-            source/**/*.exe
+            source/**
             source-audit.txt
