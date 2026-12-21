@@ -1,0 +1,35 @@
+
+name: BatteryHub Minimal Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract source archive
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "BatteryHub-Minimal-CloudBuild.zip" -DestinationPath "source" -Force
+          Get-ChildItem source -Recurse
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $bat = Get-ChildItem source -Filter "build-msvc.bat" -Recurse | Select-Object -First 1
+          if (-not $bat) { throw "build-msvc.bat not found in archive" }
+          cmd /c "`"$($bat.FullName)`" 0.0.0 dev"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: BatteryHub-Minimal
+          path: source/**/*.exe
