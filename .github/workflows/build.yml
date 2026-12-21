@@ -6,6 +6,20 @@ on:
     branches: [main]
 
 jobs:
+  export-source:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Extract source archive
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "BatteryHub-Minimal-CloudBuild.zip" -DestinationPath "source" -Force
+      - name: Upload source
+        uses: actions/upload-artifact@v4
+        with:
+          name: BatteryHub-Source
+          path: source/**
   build:
     runs-on: windows-latest
 
