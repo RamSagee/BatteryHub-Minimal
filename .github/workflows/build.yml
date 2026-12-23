@@ -13,11 +13,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract source archive
+      - name: Extract and clean source archive
         shell: pwsh
         run: |
           Expand-Archive -Path "BatteryHub-Minimal-CloudBuild.zip" -DestinationPath "source" -Force
-          Get-ChildItem source -Recurse
+          $project = "source/Wireless-Device-Battery-Monitor-main"
+          foreach ($generated in @("build_msvc", "build")) {
+            $path = Join-Path $project $generated
+            if (Test-Path $path) { Remove-Item $path -Recurse -Force }
+          }
+          foreach ($generated in @("BatteryHub.exe", "Settings.exe")) {
+            $path = Join-Path $project $generated
+            if (Test-Path $path) { Remove-Item $path -Force }
+          }
+          $files = Get-ChildItem $project -Recurse -File
+          $bytes = ($files | Measure-Object Length -Sum).Sum
+          "Clean source: $($files.Count) files, $([math]::Round($bytes / 1MB, 2)) MB"
 
       - name: Apply BatteryHub custom changes
         shell: pwsh
