@@ -67,6 +67,22 @@ jobs:
           git apply --unidiff-zero --directory="source/Wireless-Device-Battery-Monitor-main" overrides-battery-ui.patch
           if ($LASTEXITCODE -ne 0) { throw "Could not apply battery-only UI and refresh changes" }
 
+      - name: Remove unused volume background service
+        shell: pwsh
+        run: |
+          $encoded = (Get-Content "overrides-battery-runtime.patch.br.b64" -Raw).Trim()
+          $compressed = [Convert]::FromBase64String($encoded)
+          $inputStream = [IO.MemoryStream]::new($compressed)
+          $decompressor = [IO.Compression.BrotliStream]::new($inputStream, [IO.Compression.CompressionMode]::Decompress)
+          $outputStream = [IO.File]::Create("overrides-battery-runtime.patch")
+          try { $decompressor.CopyTo($outputStream) } finally {
+            $outputStream.Dispose()
+            $decompressor.Dispose()
+            $inputStream.Dispose()
+          }
+          git apply --unidiff-zero --directory="source/Wireless-Device-Battery-Monitor-main" overrides-battery-runtime.patch
+          if ($LASTEXITCODE -ne 0) { throw "Could not apply battery-only runtime cleanup" }
+
       - name: Audit battery history implementation
         shell: pwsh
         run: |
@@ -92,10 +108,31 @@ jobs:
           cmd.exe /c $bat.FullName 0.0.0 dev
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Upload
+      - name: Prepare portable package
+        shell: pwsh
+        run: |
+          $project = "source/Wireless-Device-Battery-Monitor-main"
+          $dist = "dist"
+          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+          Copy-Item "$project/BatteryHub.exe" "$dist/BatteryHub.exe"
+          Copy-Item "$project/LICENSE" "$dist/LICENSE"
+          Copy-Item "$project/MINIMAL-EDITION.txt" "$dist/MINIMAL-EDITION.txt"
+          @'
+          @echo off
+          cd /d "%~dp0"
+          start "" "%~dp0BatteryHub.exe" --settings
+          '@ | Set-Content "$dist/Settings.bat" -Encoding ascii
+          @'
+          BatteryHub Minimal
+          
+          Run BatteryHub.exe to monitor peripheral battery levels.
+          Run Settings.bat to open settings while BatteryHub is running.
+          '@ | Set-Content "$dist/README.txt" -Encoding utf8
+          if (-not (Test-Path "$dist/BatteryHub.exe")) { throw "BatteryHub.exe missing" }
+          Get-ChildItem $dist | Select-Object Name, Length
+
+      - name: Upload portable package
         uses: actions/upload-artifact@v4
         with:
-          name: BatteryHub-Minimal
-          path: |
-            source/**
-            source-audit.txt
+          name: BatteryHub-Minimal-Portable
+          path: dist/**
